@@ -1,0 +1,20 @@
+<odoo>
+    <record id="settings_handover" model="ir.ui.view">
+        <field name="name">res.config.settings.handover</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="pos_restaurant.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <block id="restaurant_section" position="inside">
+                <setting string="Live Restaurant Order Handover" groups="point_of_sale.group_pos_manager"
+                         invisible="not pos_module_pos_restaurant or use_kiosk_mode"
+                         help="Order protection is unavailable. This only permits internal device registration.">
+                    <field name="pos_gt_handover_protected" readonly="1"/>
+                    <div class="content-group">
+                        <field name="pos_gt_device_registration"/>
+                        <label for="pos_gt_device_registration"/>
+                    </div>
+                </setting>
+            </block>
+        </field>
+    </record>
+</odoo>
