@@ -30,16 +30,16 @@ class PosConfig(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         configs = super().create(vals_list)
-        configs.filtered("gt_device_registration")._check_gt_creation()
+        enabled = configs.filtered("gt_device_registration")
+        if enabled:
+            enabled._check_gt_manager()
         return configs
-
-    def _check_gt_creation(self):
-        if self:
-            self._check_gt_manager()
 
     def write(self, vals):
         if {"gt_handover_protected", "gt_device_registration"} & vals.keys():
             self._check_gt_manager()
+            if vals.get("gt_handover_protected"):
+                raise ValidationError(_("Order protection is not available in this version."))
         if "company_id" in vals and any(
             c.gt_device_registration and c.company_id.id != vals["company_id"] for c in self
         ):
