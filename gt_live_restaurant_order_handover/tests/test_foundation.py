@@ -27,17 +27,17 @@ class TestFoundation(HandoverCommon):
         with self.assertRaises(AccessError):
             self.devices._authenticate_device(self.cafe.id, *self.key)
 
-    def test_08_register(self):
+    def test_08_register_device(self):
         self.assertEqual(self.device.user_id, self.alice)
         self.assertEqual(self.device.session_id, self.session)
         with self.assertRaises(ValidationError):
-            self.devices._register(self.cafe.id)
-        key = self.second._register(self.cafe.id)
+            self.devices._register_device(self.cafe.id)
+        key = self.second._register_device(self.cafe.id)
         self.assertEqual(self.second._authenticate_device(self.cafe.id, *key).user_id, self.bob)
 
     def test_09_denied(self):
         with self.assertRaises(AccessError):
-            self.devices.with_user(self.outsider)._register(self.cafe.id)
+            self.devices.with_user(self.outsider)._register_device(self.cafe.id)
         with self.assertRaises(AccessError):
             self.devices.create({"user_id": self.manager.id})
         with self.assertRaises(AccessError):
@@ -45,7 +45,7 @@ class TestFoundation(HandoverCommon):
 
     def test_10_company(self):
         with self.assertRaises(AccessError):
-            self.devices.with_user(self.remote).with_context(allowed_company_ids=self.company_b.ids)._register(self.cafe.id)
+            self.devices.with_user(self.remote).with_context(allowed_company_ids=self.company_b.ids)._register_device(self.cafe.id)
 
     def test_11_session(self):
         with self.assertRaises(AccessError):

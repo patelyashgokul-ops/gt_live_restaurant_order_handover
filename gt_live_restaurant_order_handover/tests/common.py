@@ -14,7 +14,7 @@ class HandoverCommon(AccountTestInvoicingCommon):
 
         def user(login, group="point_of_sale.group_pos_user", company=cls.company_a):
             return new_test_user(
-                cls.env.sudo(), login=login, groups=group,
+                cls.env(su=True), login=login, groups=group,
                 company_id=company.id, company_ids=[Command.set(company.ids)],
             )
 
@@ -33,7 +33,7 @@ class HandoverCommon(AccountTestInvoicingCommon):
                 "name": name, "module_pos_restaurant": restaurant,
                 "journal_id": journal.id, "payment_method_ids": methods,
             })
-            pos.open_ui()
+            pos.with_user(cls.remote if company == cls.company_b else cls.manager).open_ui()
             pos.current_session_id.set_opening_control(0, "")
             return pos
 
@@ -46,10 +46,10 @@ class HandoverCommon(AccountTestInvoicingCommon):
         cls.session = cls.cafe.current_session_id
         cls.devices = cls.env["gt.pos.handover.device"].with_user(cls.alice)
         cls.cafe.with_user(cls.manager).gt_device_registration = True
-        cls.key = cls.devices._register(cls.cafe.id)
+        cls.key = cls.devices._register_device(cls.cafe.id)
         cls.device = cls.devices._authenticate_device(cls.cafe.id, *cls.key)
         cls.second = cls.devices.with_user(cls.bob)
-        cls.old_key = cls.second._register(cls.cafe.id)
+        cls.old_key = cls.second._register_device(cls.cafe.id)
         cls.revoked = cls.second._authenticate_device(cls.cafe.id, *cls.old_key)
         cls.revoked.with_user(cls.manager)._revoke()
         cls.orders = cls.env["pos.order"].with_user(cls.alice)

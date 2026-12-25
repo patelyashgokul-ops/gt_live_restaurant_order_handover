@@ -45,7 +45,7 @@ class HandoverDevice(models.Model):
         return session
 
     @api.model
-    def _register(self, config_id):
+    def _register_device(self, config_id):
         session = self._authorized_session(config_id)
         if self.search_count([
             ("session_id", "=", session.id), ("user_id", "=", self.env.uid),
