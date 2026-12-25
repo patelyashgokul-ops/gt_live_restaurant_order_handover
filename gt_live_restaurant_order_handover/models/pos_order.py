@@ -22,10 +22,14 @@ class PosOrder(models.Model):
             if order.gt_revision < 0:
                 raise ValidationError(_("Revision cannot be negative."))
             device = order.gt_owner_device_id
+            if device and not self.env.su:
+                raise AccessError(_("Only the server can assign an owner device."))
             if device and (
                 device.company_id != order.company_id or device.config_id != order.config_id
                 or device.session_id != order.session_id or device.user_id != order.gt_owner_user_id
                 or device.revoked_at or device.session_id.state != "opened"
+                or not device.config_id.gt_device_registration
+                or device.config_id.current_session_id != order.session_id
             ):
                 raise ValidationError(_("Invalid owner for this restaurant session."))
             # Fail closed even for context defaults and elevated native create paths.

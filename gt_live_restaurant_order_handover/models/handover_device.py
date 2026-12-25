@@ -31,15 +31,17 @@ class HandoverDevice(models.Model):
     @api.model
     def _authorized_session(self, config_id):
         denied = _("This restaurant session is not authorized.")
-        if self.env.su or not self.env.user.has_group("point_of_sale.group_pos_user"):
+        if (self.env.su or not self.env.user.active or not self.env.user._is_internal()
+                or not self.env.user.has_group("point_of_sale.group_pos_user")):
             raise AccessError(denied)
         config = self.env["pos.config"].search([
             ("id", "=", config_id), ("company_id", "=", self.env.company.id),
             ("active", "=", True), ("module_pos_restaurant", "=", True),
-            ("gt_device_registration", "=", True),
+            ("gt_device_registration", "=", True), ("module_pos_hr", "=", False),
         ], limit=1)
         session = config.current_session_id
-        if not session or session.state != "opened" or session.config_id != config:
+        if (not session or session.state != "opened" or session.config_id != config
+                or session.company_id != self.env.company):
             raise AccessError(denied)
         session.check_access("read")
         return session
@@ -87,4 +89,4 @@ class HandoverDevice(models.Model):
         if self.company_id != self.env.company:
             raise AccessError(_("Switch to the device company first."))
         if not self.revoked_at:
-            self.sudo().write({"revoked_at": fields.Datetime.now()})
+            self.with_context({}).sudo().write({"revoked_at": fields.Datetime.now()})

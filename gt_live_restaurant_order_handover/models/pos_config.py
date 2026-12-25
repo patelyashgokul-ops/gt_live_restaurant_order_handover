@@ -13,13 +13,16 @@ class PosConfig(models.Model):
         "Order protection is not available in this version.",
     )
 
-    @api.constrains("gt_device_registration", "gt_handover_protected", "module_pos_restaurant", "company_id")
+    @api.constrains("gt_device_registration", "gt_handover_protected", "module_pos_restaurant",
+                    "module_pos_hr", "company_id")
     def _check_gt_policy(self):
         for config in self:
             if config.gt_handover_protected:
                 raise ValidationError(_("Order protection is not available in this version."))
             if config.gt_device_registration and not config.module_pos_restaurant:
                 raise ValidationError(_("Device registration requires restaurant mode."))
+            if config.gt_device_registration and config.module_pos_hr:
+                raise ValidationError(_("Device registration requires individual Odoo logins."))
 
     def _check_gt_manager(self):
         if not self.env.user.has_group("point_of_sale.group_pos_manager"):
@@ -41,7 +44,8 @@ class PosConfig(models.Model):
             if vals.get("gt_handover_protected"):
                 raise ValidationError(_("Order protection is not available in this version."))
         if "company_id" in vals and any(
-            c.gt_device_registration and c.company_id.id != vals["company_id"] for c in self
+            (c.gt_device_registration or vals.get("gt_device_registration"))
+            and c.company_id.id != vals["company_id"] for c in self
         ):
             raise ValidationError(_("Disable device registration before changing company."))
         return super().write(vals)
