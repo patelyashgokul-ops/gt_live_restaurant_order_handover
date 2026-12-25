@@ -85,9 +85,11 @@ class TestFoundation(HandoverCommon):
 
     def test_15_forgery(self):
         with self.assertRaises(AccessError):
-            self.orders.with_context(default_gt_owner_device_id=self.revoked.id).create({})
+            self.orders.with_context(default_gt_owner_device_id=self.revoked.id).create({
+                "session_id": self.session.id,
+            })
         with self.assertRaises(AccessError):
-            self.orders.create({"gt_owner_device_id": self.revoked.id})
+            self.orders.create({"session_id": self.session.id, "gt_owner_device_id": self.revoked.id})
         for field, value in (("gt_revision", 7), ("gt_owner_user_id", self.alice.id),
                              ("gt_owner_device_id", self.revoked.id), ("gt_handover_protected", True)):
             with self.assertRaises(AccessError):
