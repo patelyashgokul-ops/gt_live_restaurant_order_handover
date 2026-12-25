@@ -15,6 +15,24 @@ class PosOrder(models.Model):
 
     _gt_revision_valid = models.Constraint("CHECK (gt_revision >= 0)", "Invalid revision.")
 
+    def _check_gt_owner_input(self, vals):
+        # Odoo runs constraints with sudo. Reject user input before resolving a device.
+        if not self.env.su and (vals.get("gt_owner_device_id") or vals.get("gt_owner_user_id")):
+            raise AccessError(_("Only the server can assign an order owner."))
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not self.env.su and (self.env.context.get("default_gt_owner_device_id")
+                                or self.env.context.get("default_gt_owner_user_id")):
+            raise AccessError(_("Order owners cannot be supplied as defaults."))
+        for vals in vals_list:
+            self._check_gt_owner_input(vals)
+        return super().create(vals_list)
+
+    def write(self, vals):
+        self._check_gt_owner_input(vals)
+        return super().write(vals)
+
     @api.constrains("gt_revision", "gt_handover_protected", "gt_owner_device_id",
                     "gt_owner_user_id", "gt_handover_state", "session_id", "company_id")
     def _check_gt_metadata(self):
@@ -22,8 +40,6 @@ class PosOrder(models.Model):
             if order.gt_revision < 0:
                 raise ValidationError(_("Revision cannot be negative."))
             device = order.gt_owner_device_id
-            if device and not self.env.su:
-                raise AccessError(_("Only the server can assign an owner device."))
             if device and (
                 device.company_id != order.company_id or device.config_id != order.config_id
                 or device.session_id != order.session_id or device.user_id != order.gt_owner_user_id
