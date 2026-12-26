@@ -2,3 +2,8 @@ id,name,model_id,group_id/id,operation,domain
 access_device_operator,Read own device,gt.pos.handover.device,point_of_sale.group_pos_user,r,"[('user_id', '=', user.id)]"
 access_device_manager,Read company devices,gt.pos.handover.device,point_of_sale.group_pos_manager,r,
 rule_device_company,Device company isolation,gt.pos.handover.device,,crud,"[('company_id', 'in', company_ids)]"
+access_request_manager,Read handovers,gt.pos.handover.request,group_handover_manager,r,
+rule_request_company,Handover companies,gt.pos.handover.request,,crud,"[('company_id', 'in', company_ids)]"
+access_event_manager,Read events,gt.pos.handover.event,group_handover_manager,r,
+rule_event_company,Event companies,gt.pos.handover.event,,crud,"[('company_id', 'in', company_ids)]"
+rule_operation_company,Operation companies,gt.pos.handover.operation,,crud,"[('company_id', 'in', company_ids)]"

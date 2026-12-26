@@ -1,0 +1,146 @@
+<odoo>
+    <record id="order_ownership" model="ir.ui.view">
+        <field name="name">pos.order.ownership</field>
+        <field name="model">pos.order</field>
+        <field name="inherit_id" ref="point_of_sale.view_pos_pos_form"/>
+        <field name="arch" type="xml">
+            <notebook position="inside">
+                <page name="gt_ownership" string="Handover" groups="gt_live_restaurant_order_handover.group_handover_manager" invisible="gt_handover_state == 'unassigned'">
+                    <group>
+                        <field name="gt_handover_state"/>
+                        <field name="gt_owner_user_id"/>
+                        <field name="gt_owner_device_id"/>
+                        <field name="gt_assigned_at"/>
+                        <field name="gt_revision"/>
+                    </group>
+                </page>
+            </notebook>
+        </field>
+    </record>
+    <record id="event_list" model="ir.ui.view">
+        <field name="name">gt.pos.handover.event.list</field>
+        <field name="model">gt.pos.handover.event</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="event_timestamp"/>
+                <field name="order_id"/>
+                <field name="event_type"/>
+                <field name="actor_user_id"/>
+                <field name="previous_owner_user_id"/>
+                <field name="new_owner_user_id"/>
+                <field name="resulting_revision"/>
+            </list>
+        </field>
+    </record>
+    <record id="event_form" model="ir.ui.view">
+        <field name="name">gt.pos.handover.event.form</field>
+        <field name="model">gt.pos.handover.event</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0">
+                <sheet>
+                    <group col="4">
+                        <field name="event_type"/>
+                        <field name="event_timestamp"/>
+                        <field name="order_id"/>
+                        <field name="order_uuid"/>
+                        <field name="company_id"/>
+                        <field name="config_id"/>
+                        <field name="session_id"/>
+                        <field name="request_id"/>
+                        <field name="actor_user_id"/>
+                        <field name="actor_device_id"/>
+                        <field name="previous_owner_user_id"/>
+                        <field name="previous_owner_device_id"/>
+                        <field name="new_owner_user_id"/>
+                        <field name="new_owner_device_id"/>
+                        <field name="previous_state"/>
+                        <field name="new_state"/>
+                        <field name="previous_revision"/>
+                        <field name="resulting_revision"/>
+                        <field name="reason"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="event_action" model="ir.actions.act_window">
+        <field name="name">Ownership History</field>
+        <field name="res_model">gt.pos.handover.event</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="event_menu" parent="point_of_sale.menu_point_of_sale"
+              action="event_action" groups="group_handover_manager" sequence="81"/>
+    <record id="request_list" model="ir.ui.view">
+        <field name="name">gt.pos.handover.request.list</field>
+        <field name="model">gt.pos.handover.request</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="request_uuid"/>
+                <field name="order_id"/>
+                <field name="table_id"/>
+                <field name="source_user_id"/>
+                <field name="target_user_id"/>
+                <field name="state"/>
+                <field name="requested_at"/>
+                <field name="resolved_at"/>
+            </list>
+        </field>
+    </record>
+    <record id="request_form" model="ir.ui.view">
+        <field name="name">gt.pos.handover.request.form</field>
+        <field name="model">gt.pos.handover.request</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0">
+                <sheet>
+                    <group col="4">
+                        <field name="request_uuid"/>
+                        <field name="order_id"/>
+                        <field name="order_uuid"/>
+                        <field name="table_id"/>
+                        <field name="company_id"/>
+                        <field name="config_id"/>
+                        <field name="session_id"/>
+                        <field name="state"/>
+                        <field name="source_user_id"/>
+                        <field name="source_device_id"/>
+                        <field name="target_user_id"/>
+                        <field name="target_device_id"/>
+                        <field name="base_revision"/>
+                        <field name="pending_revision"/>
+                        <field name="requested_at"/>
+                        <field name="resolved_at"/>
+                        <field name="resolved_by"/>
+                        <field name="handover_note"/>
+                        <field name="resolution_reason"/>
+                    </group>
+                    <field name="event_ids" readonly="1"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="request_search" model="ir.ui.view">
+        <field name="name">gt.pos.handover.request.search</field>
+        <field name="model">gt.pos.handover.request</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="request_uuid"/>
+                <field name="order_id"/>
+                <field name="config_id"/>
+                <field name="company_id"/>
+                <filter name="requested" string="Requested" date="requested_at"/>
+                <separator/>
+                <filter name="pending" string="Pending" domain="[('state','=','pending')]"/>
+                <filter name="accepted" string="Accepted" domain="[('state','=','accepted')]"/>
+                <filter name="rejected" string="Rejected" domain="[('state','=','rejected')]"/>
+                <filter name="cancelled" string="Cancelled" domain="[('state','=','cancelled')]"/>
+            </search>
+        </field>
+    </record>
+    <record id="request_action" model="ir.actions.act_window">
+        <field name="name">Handover Requests</field>
+        <field name="res_model">gt.pos.handover.request</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="request_menu" parent="point_of_sale.menu_point_of_sale"
+              action="request_action" groups="group_handover_manager" sequence="80"/>
+</odoo>
