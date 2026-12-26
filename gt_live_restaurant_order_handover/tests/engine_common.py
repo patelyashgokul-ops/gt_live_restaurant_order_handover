@@ -15,6 +15,7 @@ class EngineCommon(HandoverCommon):
         cls.bkey = cls.second._register_device(cls.cafe.id)
         cls.mkey = cls.devices.with_user(cls.manager)._register_device(cls.cafe.id)
         cls.keys = {cls.alice.id: cls.key, cls.bob.id: cls.bkey, cls.manager.id: cls.mkey}
+        cls.domain = [("order_id", "=", cls.order.id)]
         cls.events = cls.env[EVENT].with_user(cls.manager)
         cls.requests = cls.env[REQUEST].with_user(cls.manager)
 

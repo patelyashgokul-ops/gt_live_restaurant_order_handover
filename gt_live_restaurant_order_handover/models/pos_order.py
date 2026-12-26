@@ -1,6 +1,8 @@
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
+from .ownership import _lock
+
 
 _METADATA = {
     "gt_owner_device_id", "gt_owner_user_id", "gt_revision", "gt_handover_state",
@@ -70,8 +72,12 @@ class PosSession(models.Model):
     def write(self, vals):
         result = super().write(vals)
         if vals.get("state") == "closed":
-            self.env["pos.order"].sudo().search([
-                ("session_id", "in", self.ids),
+            self.flush_recordset(["state"])
+            drafts = self.env["pos.order"].sudo().search([
+                ("session_id", "in", self.ids), "|", ("state", "=", "draft"),
                 ("gt_handover_state", "in", ["owned", "handover_pending"]),
-            ])._gt_close("Session closed")
+            ])
+            # Include unassigned drafts so a concurrent first claim forces retry.
+            _lock(drafts, exclusive=True)
+            drafts._gt_close("Session closed")
         return result

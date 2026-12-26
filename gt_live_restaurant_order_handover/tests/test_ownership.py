@@ -20,7 +20,7 @@ class TestOwnership(EngineCommon):
         self.assertTrue(self.order.gt_assigned_at)
         with self.assertRaisesRegex(ValidationError, "already claimed"):
             self.run_op(self.manager, "claim", 1, reason="Recovery")
-        self.assertEqual(self.events.search_count([]), 1)
+        self.assertEqual(self.events.search_count(self.domain), 1)
 
     def test_request_06_07_13_23(self):
         self.claim()
@@ -31,14 +31,14 @@ class TestOwnership(EngineCommon):
         for _ in range(2):
             self.assertEqual(self.run_op(self.alice, "request", 1, key, target=self.bkey[0]),
                              {"revision": 2, "request_uuid": key})
-        req = self.requests.search([])
+        req = self.requests.search(self.domain)
         self.assertEqual((req.base_revision, req.pending_revision), (1, 2))
         self.assertEqual(self.order.gt_owner_user_id, self.alice)
         with self.assertRaises(ValidationError):
             self.order._gt_authorize_edit(*self.key, 2)
         with self.assertRaises(ValidationError):
             self.run_op(self.alice, "request", 2, target=self.mkey[0])
-        self.assertEqual(self.requests.search_count([]), 1)
+        self.assertEqual(self.requests.search_count(self.domain), 1)
 
     def snapshot(self):
         order = self.order
@@ -57,12 +57,12 @@ class TestOwnership(EngineCommon):
         for _ in range(2):
             self.assertEqual(self.run_op(self.bob, "accept", 2, key, request=ref)["revision"], 3)
         self.assertEqual(self.snapshot(), before)
-        self.assertEqual(self.requests.search([]).state, "accepted")
+        self.assertEqual(self.requests.search(self.domain).state, "accepted")
         self.assertEqual(self.order.gt_owner_user_id, self.bob)
         self.order.with_user(self.bob)._gt_authorize_edit(*self.bkey, 3)
         with self.assertRaises(AccessError):
             self.order._gt_authorize_edit(*self.key, 3)
-        events = self.events.search([], order="id")
+        events = self.events.search(self.domain, order="id")
         self.assertEqual(events.mapped("event_type"), [
             "ownership_assigned", "handover_requested", "handover_accepted"])
         self.assertEqual(events.mapped("resulting_revision"), [1, 2, 3])
@@ -75,9 +75,9 @@ class TestOwnership(EngineCommon):
         for _ in range(2):
             self.run_op(self.bob, "reject", 2, key, request=ref, reason="Busy")
         self.order._gt_authorize_edit(*self.key, 3)
-        req = self.requests.search([])
+        req = self.requests.search(self.domain)
         self.assertEqual((req.state, req.resolution_reason, req.resolved_by), ("rejected", "Busy", self.bob))
-        self.assertEqual(self.events.search_count([]), 3)
+        self.assertEqual(self.events.search_count(self.domain), 3)
 
     def test_cancel_21_22_30(self):
         ref = self.pending()
@@ -88,7 +88,7 @@ class TestOwnership(EngineCommon):
             self.run_op(self.bob, "accept", 3, request=ref)
         self.run_op(self.alice, "cancel", 3, request=ref)
         self.order._gt_authorize_edit(*self.key, 4)
-        self.assertEqual(self.requests.search([]).state, "cancelled")
+        self.assertEqual(self.requests.search(self.domain).state, "cancelled")
 
     def test_takeover_33_34_35_36_37(self):
         self.pending()
@@ -100,9 +100,9 @@ class TestOwnership(EngineCommon):
         with self.assertRaises(ValidationError):
             self.run_op(self.manager, "takeover", 2, target=self.bkey[0], reason="  ")
         self.run_op(self.manager, "takeover", 2, target=self.bkey[0], reason="Shift")
-        self.assertEqual(self.requests.search([]).state, "cancelled")
+        self.assertEqual(self.requests.search(self.domain).state, "cancelled")
         self.order.with_user(self.bob)._gt_authorize_edit(*self.bkey, 3)
-        self.assertEqual(self.events.search([("resulting_revision", "=", 3)]).mapped("event_type"),
+        self.assertEqual(self.events.search(self.domain + [("resulting_revision", "=", 3)]).mapped("event_type"),
                          ["manager_takeover", "handover_cancelled"])
 
     def test_rollback_47(self):
@@ -118,7 +118,31 @@ class TestOwnership(EngineCommon):
             with self.assertRaisesRegex(RuntimeError, "Injected"):
                 self.run_op(self.alice, "request", 1, target=self.bkey[0])
         self.env.invalidate_all()
-        self.assertFalse(self.requests.search([]))
-        self.assertEqual(self.events.search_count([]), 1)
-        self.assertEqual(self.env[OPERATION].sudo().search_count([]), 1)
+        self.assertFalse(self.requests.search(self.domain))
+        self.assertEqual(self.events.search_count(self.domain), 1)
+        self.assertEqual(self.env[OPERATION].sudo().search_count(self.domain), 1)
         self.order._gt_authorize_edit(*self.key, 1)
+
+    def test_changed_draft_requires_cancellation(self):
+        ref = self.pending()
+        self.order.lines.write({"qty": 2})
+        with self.assertRaisesRegex(ValidationError, "Stale request"):
+            self.run_op(self.bob, "accept", 2, request=ref)
+        self.run_op(self.alice, "cancel", 2, request=ref)
+        self.order._gt_authorize_edit(*self.key, 3)
+
+    def test_recovery_without_pending(self):
+        self.claim()
+        self.run_op(self.manager, "takeover", 1, target=self.bkey[0], reason="Shift end")
+        self.order.with_user(self.bob)._gt_authorize_edit(*self.bkey, 2)
+        self.assertEqual(self.events.search(self.domain, limit=1).reason, "Shift end")
+
+    def test_retention_after_native_delete(self):
+        self.pending()
+        uuid = self.order.uuid
+        self.order.unlink()
+        history = self.events.search([("order_uuid", "=", uuid)])
+        self.assertEqual(len(history), 4)
+        self.assertFalse(history.order_id)
+        self.assertEqual(history[0].event_type, "ownership_closed")
+        self.assertEqual(history[0].request_id.state, "cancelled")

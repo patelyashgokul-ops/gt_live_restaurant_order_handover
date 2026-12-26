@@ -2,8 +2,10 @@ import hashlib
 import json
 from uuid import UUID
 
+from psycopg2.errors import UniqueViolation
+
 from odoo import _, fields, models
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, ConcurrencyError, ValidationError
 from odoo.tools import SQL
 
 
@@ -22,7 +24,9 @@ EVENTS = {
 
 def _uuid(value):
     try:
-        return str(UUID(value)) if isinstance(value, str) else _invalid()
+        if not isinstance(value, str):
+            _invalid()
+        return str(UUID(value))
     except ValueError:
         _invalid()
 
@@ -121,6 +125,20 @@ class Ownership(models.Model):
         return [{"identifier": peer.identifier, "name": peer.user_id.name}
                 for peer in peers if peer != actor and self._gt_peer_valid(peer)]
 
+    def _gt_draft_digest(self):
+        """Detect visible draft changes pending Phase 3 native revision guards."""
+        data = [
+            self.uuid, self.table_id.id, self.partner_id.id, self.user_id.id,
+            self.pricelist_id.id, self.fiscal_position_id.id, self.customer_count,
+            self.general_customer_note, self.internal_note, self.amount_total, self.amount_tax,
+            self.amount_return, sorted(self.course_ids.ids), sorted(self.prep_order_ids.ids),
+            [[line.id, line.uuid, line.product_id.id, line.qty, line.price_unit, line.discount,
+              line.price_subtotal, line.price_subtotal_incl, sorted(line.tax_ids.ids),
+              sorted(line.attribute_value_ids.ids), line.customer_note, line.note]
+             for line in self.lines.sorted("id")],
+        ]
+        return hashlib.sha256(json.dumps(data, separators=(",", ":")).encode()).hexdigest()
+
     def _gt_pending(self):
         return self.env[REQUEST].sudo().search([
             ("order_id", "=", self.id), ("state", "=", "pending"),
@@ -188,7 +206,8 @@ class Ownership(models.Model):
             else:
                 if pending.target_device_id != actor or pending.target_user_id != self.env.user:
                     raise AccessError(_("Designated receiver required."))
-                if pending.pending_revision != self.gt_revision:
+                if (pending.pending_revision != self.gt_revision
+                        or (action == "accept" and pending.draft_digest != self._gt_draft_digest())):
                     raise ValidationError(_("Stale request. Cancel it and request again."))
                 if pending.source_device_id not in peers or not self._gt_peer_valid(pending.source_device_id):
                     raise AccessError(_("Source authorization expired. Manager recovery required."))
@@ -198,24 +217,32 @@ class Ownership(models.Model):
             destination = peers.filtered(lambda d: d.identifier == target)
             if destination == self.gt_owner_device_id or not self._gt_peer_valid(destination):
                 raise AccessError(_("Ineligible destination."))
-        with self.env.cr.savepoint():
-            if action == "request":
-                pending = self.env[REQUEST]._record(
-                    self, request_uuid=key, table_id=self.table_id.id, state="pending",
-                    source_device_id=actor.id, source_user_id=self.env.uid,
-                    target_device_id=destination.id, target_user_id=destination.user_id.id,
-                    base_revision=expected, pending_revision=expected + 1,
-                    requested_at=fields.Datetime.now(), handover_note=reason,
+        try:
+            with self.env.cr.savepoint():
+                if action == "request":
+                    pending = self.env[REQUEST]._record(
+                        self, request_uuid=key, table_id=self.table_id.id, state="pending",
+                        source_device_id=actor.id, source_user_id=self.env.uid,
+                        target_device_id=destination.id, target_user_id=destination.user_id.id,
+                        base_revision=expected, pending_revision=expected + 1,
+                        draft_digest=self._gt_draft_digest(),
+                        requested_at=fields.Datetime.now(), handover_note=reason,
+                    )
+                noop = action == "claim" and state == "owned"
+                receipt = self.env[OPERATION]._record(
+                    self, operation_uuid=key, actor_user_id=self.env.uid, actor_device_id=actor.id,
+                    action=action, fingerprint=digest, resulting_revision=expected + int(not noop),
+                    request_uuid=pending.request_uuid if pending else False,
                 )
-            noop = action == "claim" and state == "owned"
-            receipt = self.env[OPERATION]._record(
-                self, operation_uuid=key, actor_user_id=self.env.uid, actor_device_id=actor.id,
-                action=action, fingerprint=digest, resulting_revision=expected + int(not noop),
-                request_uuid=pending.request_uuid if pending else False,
-            )
-            if not noop:
-                self._gt_transition(action, pending, actor, destination, receipt, reason)
-            return receipt._outcome()
+                if not noop:
+                    self._gt_transition(action, pending, actor, destination, receipt, reason)
+                return receipt._outcome()
+        except UniqueViolation as exc:
+            # A no-op claim need not update the order row. Its concurrent twin can
+            # therefore collide on the receipt under repeatable read.
+            if exc.diag.constraint_name == "gt_pos_handover_operation_unique_operation":
+                raise ConcurrencyError("Concurrent handover receipt") from exc
+            raise
 
     def _gt_transition(self, action, pending, actor=None, destination=None, receipt=None, reason=""):
         now = fields.Datetime.now()

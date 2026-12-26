@@ -37,11 +37,11 @@ class TestSecurity(EngineCommon):
         with self.assertRaises(ValidationError):
             self.run_op(self.alice, "request", 0, target=self.bkey[0])
         self.assertEqual(self.order.gt_revision, 1)
-        self.assertFalse(self.requests.search([]))
+        self.assertFalse(self.requests.search(self.domain))
 
     def test_revocation_38(self):
         ref = self.pending()
-        self.requests.search([]).target_device_id._revoke()
+        self.requests.search(self.domain).target_device_id._revoke()
         with self.assertRaises(AccessError):
             self.run_op(self.bob, "accept", 2, request=ref)
         self.run_op(self.manager, "cancel", 2, request=ref)
@@ -53,7 +53,7 @@ class TestSecurity(EngineCommon):
         with self.assertRaises(AccessError):
             self.run_op(self.bob, "accept", 2, request=ref)
         self.assertEqual(self.order.gt_handover_state, "closed")
-        self.assertEqual(self.requests.search([]).state, "cancelled")
+        self.assertEqual(self.requests.search(self.domain).state, "cancelled")
 
     def test_paid_40(self):
         ref = self.pending()
@@ -61,16 +61,16 @@ class TestSecurity(EngineCommon):
         with self.assertRaises(ValidationError):
             self.run_op(self.bob, "accept", 2, request=ref)
         self.assertEqual(self.order.gt_handover_state, "closed")
-        self.assertEqual(self.requests.search([]).state, "cancelled")
-        self.assertEqual(self.events.search([], limit=1).event_type, "ownership_closed")
+        self.assertEqual(self.requests.search(self.domain).state, "cancelled")
+        self.assertEqual(self.events.search(self.domain, limit=1).event_type, "ownership_closed")
 
     def test_integrity_42_43_44_45_46(self):
         self.pending()
         for model in (self.events, self.requests):
-            rows = model.search([])
+            rows = model.search(self.domain)
             self.assertTrue(rows)
             remote = rows.with_user(self.remote).with_context(allowed_company_ids=self.company_b.ids)
-            self.assertFalse(remote.search([]))
+            self.assertFalse(remote.search(self.domain))
             with self.assertRaises(AccessError):
                 remote.read(["order_uuid"])
             with self.assertRaises(AccessError):
@@ -83,7 +83,27 @@ class TestSecurity(EngineCommon):
                 with self.assertRaises(AccessError):
                     rows.with_user(user).unlink()
         with self.assertRaises(AccessError):
-            self.env[OPERATION].with_user(self.manager).search([])
+            self.env[OPERATION].with_user(self.manager).search(self.domain)
         for field in ("gt_owner_device_id", "gt_revision", "gt_assigned_at", "gt_handover_state"):
             with self.assertRaises(AccessError):
                 self.order.with_context(gt_internal=True).write({field: False})
+
+    def test_source_invalid_manager_cancels(self):
+        ref = self.pending()
+        self.device.with_user(self.manager)._revoke()
+        with self.assertRaises(AccessError):
+            self.run_op(self.bob, "accept", 2, request=ref)
+        self.run_op(self.manager, "cancel", 2, request=ref)
+        self.assertEqual(self.order.gt_owner_device_id, self.device)
+        with self.assertRaises(AccessError):
+            self.order._gt_authorize_edit(*self.key, 3)
+        self.run_op(self.manager, "takeover", 3, target=self.bkey[0], reason="Replace device")
+        self.order.with_user(self.bob)._gt_authorize_edit(*self.bkey, 4)
+
+    def test_inactive_receiver(self):
+        ref = self.pending()
+        self.bob.sudo().active = False
+        with self.assertRaises(AccessError):
+            self.run_op(self.bob, "accept", 2, request=ref)
+        self.run_op(self.alice, "cancel", 2, request=ref)
+        self.assertEqual([p["identifier"] for p in self.order._gt_receivers(*self.key)], [self.mkey[0]])

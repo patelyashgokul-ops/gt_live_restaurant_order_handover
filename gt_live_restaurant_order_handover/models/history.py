@@ -45,6 +45,7 @@ class Request(models.Model):
     source_user_id = fields.Many2one("res.users", required=True)
     target_device_id = fields.Many2one("gt.pos.handover.device", required=True)
     target_user_id = fields.Many2one("res.users", required=True)
+    draft_digest = fields.Char()
     base_revision = fields.Integer(required=True)
     pending_revision = fields.Integer(required=True)
     state = fields.Selection([
